@@ -2209,7 +2209,7 @@ function drawArchive(allRows) {
     el('td', {}, rowAction(
       button('Oynat', 'primary', () => copyPlay(a.name)),
       el('a', { class: 'btn btn--sm', href: `/arsiv/${encodeURIComponent(a.name)}?indir=1` }, 'İndir'),
-      button('Sil', 'danger', async () => { if (await askConfirm(`“${a.name}” sunucudan silinsin mi? (Cihazdaki kayıt etkilenmez.)`, 'sil')) { await api(`/api/archive/${encodeURIComponent(a.name)}`, { method: 'DELETE' }); reloadDownloaded(); } })))))));
+      button('Sil', 'danger', async () => { if (await askConfirm(`“${a.name}” sunucudan silinsin mi? (Cihazdaki kayıt etkilenmez.)`, 'sil')) { try { await api(`/api/archive/${encodeURIComponent(a.name)}`, { method: 'DELETE' }); notify('Kayıt silindi', 'success'); } catch (e) { notify(e.message, 'danger'); } reloadDownloaded(); } })))))));
 }
 function copyPlay(name) { $('#dialogName').textContent = name; $('#dialogVideo').src = `/arsiv/${encodeURIComponent(name)}`; openWindow('dialog'); $('#dialogVideo').play().catch(() => {}); }
 onClose('dialog', () => { const v = $('#dialogVideo'); v.pause(); v.removeAttribute('src'); v.load(); });
@@ -2396,7 +2396,7 @@ function drawMember() {
       el('td', { class: 'text-sm' }, el('span', {}, ...parts([u.canView === false ? 'İzleme izni yok' : scopeSummary(u.scope), u.expiresAt ? `bitiş ${u.expiresAt.slice(0, 10)}` : '', u.ips?.length ? `${u.ips.length} IP` : '']))),
       el('td', { class: 'mono text-muted' }, (u.createdAt ?? '').slice(0, 10) || '—'),
       el('td', {}, rowAction(button('Düzenle', '', () => memberDialog(u)),
-        isMe ? '' : button('Sil', 'danger', async () => { if (await askConfirm(`“${u.name}” üyeliği silinsin mi?`, 'sil', { header: 'Üyeyi sil' })) { try { await api(`/api/members/${encodeURIComponent(u.name)}`, { method: 'DELETE' }); } catch (e) { notify(e.message, 'danger'); } reloadMembers(); } }))));
+        isMe ? '' : button('Sil', 'danger', async () => { if (await askConfirm(`“${u.name}” üyeliği silinsin mi?`, 'sil', { header: 'Üyeyi sil' })) { try { await api(`/api/members/${encodeURIComponent(u.name)}`, { method: 'DELETE' }); notify('Üye silindi', 'success'); } catch (e) { notify(e.message, 'danger'); } reloadMembers(); } }))));
   })));
 }
 $('#memberSearch').addEventListener('input', drawMember);
@@ -2571,7 +2571,7 @@ async function reloadKeyList() {
         el('td', {}, rowAction(...(a.revoked ? [] : [button('Düzenle', '', () => keyDialog(a)),
           button('Yenile', '', async () => { if (!await askConfirm(`“${a.name}” anahtarının gizlisi yenilenecek; eski değer geçersiz olur.`, 'yenile', { header: 'Gizliyi yenile' })) return; try { const r = await api(`/api/access/keys/${a.id}/rotate`, { method: 'POST' }); showSecret('Yeni API anahtarı', r.key); reloadKeyList(); } catch (e) { notify(e.message, 'danger'); } }),
           button('İptal et', 'danger', async () => { if (!await askConfirm(`“${a.name}” anahtarı kalıcı olarak iptal edilecek.`, 'iptal', { header: 'Anahtarı iptal et' })) return; try { await api(`/api/access/keys/${a.id}/revoke`, { method: 'POST' }); notify('Anahtar iptal edildi', 'success'); reloadKeyList(); } catch (e) { notify(e.message, 'danger'); } })]),
-          button('Sil', 'ghost', async () => { if (!await askConfirm(`“${a.name}” anahtar kaydı silinecek.`, 'sil', { header: 'Anahtar kaydını sil' })) return; try { await api(`/api/access/keys/${a.id}`, { method: 'DELETE' }); reloadKeyList(); } catch (e) { notify(e.message, 'danger'); } }))));
+          button('Sil', 'ghost', async () => { if (!await askConfirm(`“${a.name}” anahtar kaydı silinecek.`, 'sil', { header: 'Anahtar kaydını sil' })) return; try { await api(`/api/access/keys/${a.id}`, { method: 'DELETE' }); notify('Anahtar kaydı silindi', 'success'); reloadKeyList(); } catch (e) { notify(e.message, 'danger'); } }))));
     })));
   } catch (e) { k.replaceChildren(writeError(e.message)); }
 }
