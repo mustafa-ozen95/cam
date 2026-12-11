@@ -136,7 +136,8 @@ async function createAppWithDb(config, db, extra) {
   liveRoutes(app.router, d, middleware, services);
   live.start();
   updates.start();
+  links.start();
   // Kapanis: bekleyen gunluk yazimlari ve ertelenmis yetki yazimi veritabanina islenir, sonra havuz kapanir.
-  app.close = async () => { updates.close(); alerts.close(); live.close(); devices.close(); await permissions.close(); await auditLog.wait(); await db.close(); };
+  app.close = async () => { links.close(); updates.close(); alerts.close(); live.close(); devices.close(); await permissions.close(); await auditLog.wait(); await db.close(); };
   return app;
 }

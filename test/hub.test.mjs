@@ -256,3 +256,25 @@ test('durum sorgusundaki last_logout uygulanir (bildirim kaybolsa da)', async ()
     assert.equal((await me(session)).status, 401);
   } finally { hub.status = { status: 'etkin', can_enter: true, role: 'admin' }; }
 });
+
+test('merkezde SILINEN kimlik (missing) buradan da silinir: uye ve bag gider, oturum duser; askidaki silinmez', async () => {
+  const old = hub.username, legacyStatus = hub.status;
+  hub.username = { ...old, sub: '66666666-6666-7666-8666-666666666666', name: 'Sil Inen', email: 'sil.inen@ornek.test', role: 'kamera' };
+  hub.status = { status: 'etkin', can_enter: true, role: 'kamera' };
+  try {
+    const { session } = await hubEnter(); assert.ok(session);
+    const { links, members } = app.services;
+    const name = links.find(hub.username.sub).name;
+    // askiya alinan hesap SILINMEZ, yalniz erisimi kapanir
+    hub.status = { status: 'askida', can_enter: false, role: 'kamera' };
+    await links.refresh(hub.username.sub);
+    assert.ok(members.find(name), 'askiya alinan uye silinmemeli');
+    assert.equal((await me(session)).status, 401);
+    // merkezde silinen: tur (bildirim kaybolmus olsa da) uyeyi ve bagi kaldirir
+    hub.status = { status: 'missing', role: null };
+    assert.ok(await links.syncAll() >= 1);
+    assert.equal(members.find(name), null, 'merkezde silinen uye burada da silinmeli');
+    assert.equal(links.find(hub.username.sub), null, 'bag da gitmeli');
+    assert.equal((await me(session)).status, 401);
+  } finally { hub.username = old; hub.status = legacyStatus; }
+});

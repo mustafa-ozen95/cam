@@ -201,6 +201,7 @@ export class HubLinks {
   /** Merkezin verdigi durumu uygular: girebilir / rol. Alan adlari KYM sozlesmesidir. */
   async applyStatus(sub, status) {
     const link = this.find(sub); if (!link) return;
+    if (status.status === 'missing') return this.#removeDeleted(sub, link);
     const canLogin = !!status.can_enter;
     if (link.canLogin && !canLogin) this.auditLog.write('hub-access-revoked', link.name, null, { hubStatus: status.status ?? 'unknown' });
     if (!link.canLogin && canLogin) this.auditLog.write('hub-access-granted', link.name, null, {});
@@ -212,6 +213,50 @@ export class HubLinks {
       if (Number.isSafeInteger(status.last_logout) && status.last_logout > (link.lastLogout ?? 0)) link.lastLogout = status.last_logout;
     });
   }
+
+  /**
+   * MERKEZDE SILINEN HESAP BURADAN DA SILINIR ("missing" = merkez acikca "bu kimlik yok" diyor; yanitta hic anilmayan
+   * kimlik buraya gelmez). Eskiden yalniz girisi kapaniyordu ve uye listesinde durmaya devam ediyordu.
+   * Uye baska biriyle degismisse (ayni ad, farkli damga) yalniz olu bag silinir. Son admin silinemez (bkz. Members.remove):
+   * o durumda erisim kapatilir ve neden kayda yazilir. Denetim kaydi uyenin adini kendi tasir.
+   */
+  async #removeDeleted(sub, link) {
+    if (this.#member(link)) {
+      try {
+        await this.members.remove(link.name, null);
+        this.auditLog.write('hub-account-deleted', link.name, null, { email: link.email ?? null });
+      } catch (e) {
+        this.auditLog.write('hub-delete-error', link.name, null, { reason: e.message });
+        if (link.canLogin) this.auditLog.write('hub-access-revoked', link.name, null, { hubStatus: 'missing' });
+        await this.#transaction(() => { link.canLogin = false; link.check = new Date().toISOString(); });
+        return;
+      }
+    }
+    await this.#transaction(() => { delete this.data[sub]; });
+  }
+
+  /**
+   * BUTUN BAGLARI merkeze sorar ve uygular. Bildirim kaybolduysa (ag, yeniden baslatma, sir tanimsiz) ve kisi bir daha
+   * panele gelmediyse durumu baska hicbir sey sormaz; silinen hesap listede sonsuza dek kalirdi. Merkez yanit vermezse
+   * hicbir seye dokunulmaz.
+   */
+  async syncAll() {
+    if (!this.hub.isEnabled()) return 0;
+    const subs = Object.keys(this.data); if (!subs.length) return 0;
+    const d = await this.hub.identityStatuses(subs);
+    let n = 0;
+    for (const sub of subs) if (d[sub]) { await this.applyStatus(sub, d[sub]); n++; }
+    return n;
+  }
+
+  /** Acilistan kisa sure sonra ve her checkMinutes dakikada bir syncAll. */
+  start() {
+    const tur = () => this.syncAll().catch((e) => console.error('merkez eşitleme turu yapılamadı:', e.message));
+    this.firstTimer = setTimeout(tur, 15_000); this.firstTimer.unref?.();
+    this.syncTimer = setInterval(tur, Math.max(1, this.k.checkMinutes) * 60_000); this.syncTimer.unref?.();
+  }
+
+  close() { clearTimeout(this.firstTimer); clearInterval(this.syncTimer); }
 
   /**
    * ORTAK CIKIS (bir panelden cikis merkezden ve oteki panellerden de cikistir): merkezdeki son cikis ani (ms).
