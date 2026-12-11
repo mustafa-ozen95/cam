@@ -4,7 +4,7 @@
  */
 import { writeCookie, readBody, json } from '../core/http.mjs';
 import { DatabaseError } from '../core/errors.mjs';
-import { PermissionError, normalizeExpiresAt, normalizeIps, isPermissionSubset, scopeWithin, normalizeScope } from '../models/permission.mjs';
+import { hasPermission, PermissionError, normalizeExpiresAt, normalizeIps, isPermissionSubset, scopeWithin, normalizeScope } from '../models/permission.mjs';
 
 export function membersController({ members, permissions, auditLog, devices, links = null, config }) {
   const checkRole = (principal, role) => { if (role !== undefined && !isPermissionSubset(permissions.rolePermissions(role), principal.permissions)) throw new PermissionError('PRIVILEGE_ESCALATION', 'Sahip olmadığınız izinleri içeren bir rol veremezsiniz', 403); };
@@ -43,7 +43,19 @@ export function membersController({ members, permissions, auditLog, devices, lin
   };
   const handleErrors = async (res, fn) => { try { return await fn(); } catch (e) { if (e instanceof PermissionError || e instanceof DatabaseError || e instanceof SyntaxError) throw e; return json(res, 400, { error: e.message, code: 'INVALID_REQUEST' }); } };
   return {
-    async list(ctx) { return json(ctx.res, 200, members.everyone()); },
+    /**
+     * Liste iki turetilmis alan da tasir (ekran bunlari kendi hesaplayamaz):
+     *  canView   - rolu canli izleyebiliyor mu. Kapsam (scope) bos = "kamera kisiti yok" demektir, "izleyebilir" degil; izni
+     *              olmayan rolde "Erisim: Tumu" yaziyordu ve hic izleyemeyen kisi her seyi izliyor gibi gorunuyordu.
+     *  hubAccess - merkeze bagli uyede merkezin son dedigi (false = merkezde erisimi kalkmis); bagsiz uyede null.
+     */
+    async list(ctx) {
+      return json(ctx.res, 200, members.everyone().map((u) => ({
+        ...u,
+        canView: hasPermission(permissions.rolePermissions(u.role), 'live.view'),
+        hubAccess: links?.byName(u.name)?.canLogin ?? null,
+      })));
+    },
     async add(ctx) {
       return handleErrors(ctx.res, async () => {
         const g = await readBody(ctx.req), role = g.role;

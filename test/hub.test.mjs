@@ -278,3 +278,23 @@ test('merkezde SILINEN kimlik (missing) buradan da silinir: uye ve bag gider, ot
     assert.equal((await me(session)).status, 401);
   } finally { hub.username = old; hub.status = legacyStatus; }
 });
+
+test('uye listesi: izleme izni olmayan rolde canView=false (Erisim "Tumu" yazmaz); merkezde erisimi kalkan hubAccess=false', async () => {
+  const old = hub.username, legacyStatus = hub.status;
+  hub.username = { ...old, sub: '77777777-7777-7777-8777-777777777777', name: 'Muha Sebe', email: 'muha.sebe@ornek.test', role: 'muhasebe' };
+  hub.status = { status: 'etkin', can_enter: true, role: 'muhasebe' };
+  try {
+    await hubEnter();
+    const name = app.services.links.find(hub.username.sub).name;
+    const admin = await localAdmin();
+    const list = async () => (await (await admin('/api/members')).json());
+    let l = await list();
+    const u = l.find((x) => x.name === name), a = l.find((x) => x.name === 'admin');
+    assert.equal(u.role, 'accounting'); assert.equal(u.canView, false, 'muhasebe rolu izinsiz dogar: izleyemez');
+    assert.equal(u.hubAccess, true);
+    assert.equal(a.canView, true); assert.equal(a.hubAccess, null, 'merkeze bagli olmayan uyede null');
+    hub.status = { status: 'askida', can_enter: false, role: 'muhasebe' };
+    await app.services.links.refresh(hub.username.sub);
+    assert.equal((await list()).find((x) => x.name === name).hubAccess, false);
+  } finally { hub.username = old; hub.status = legacyStatus; }
+});

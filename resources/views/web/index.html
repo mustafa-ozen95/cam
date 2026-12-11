@@ -2392,8 +2392,8 @@ function drawMember() {
     const isMe = u.name === me.name, finished = !!u.expiresAt && u.expiresAt.slice(0, 10) < today;
     return el('tr', {}, el('td', { class: 'mono' }, el('span', {}, u.name, isMe ? el('span', { class: 'text-muted' }, ' (siz)') : '')),
       el('td', {}, el('span', { class: `badge badge--${u.role === 'admin' ? 'purple' : 'gray'}` }, roleName(u.role))),
-      el('td', {}, statusPoint(finished ? 'gray' : 'green', finished ? 'Süresi doldu' : 'Aktif')),
-      el('td', { class: 'text-sm' }, el('span', {}, ...parts([scopeSummary(u.scope), u.expiresAt ? `bitiş ${u.expiresAt.slice(0, 10)}` : '', u.ips?.length ? `${u.ips.length} IP` : '']))),
+      el('td', {}, statusPoint(finished || u.hubAccess === false ? 'gray' : 'green', finished ? 'Süresi doldu' : u.hubAccess === false ? 'Merkezde kapalı' : 'Aktif')),
+      el('td', { class: 'text-sm' }, el('span', {}, ...parts([u.canView === false ? 'İzleme izni yok' : scopeSummary(u.scope), u.expiresAt ? `bitiş ${u.expiresAt.slice(0, 10)}` : '', u.ips?.length ? `${u.ips.length} IP` : '']))),
       el('td', { class: 'mono text-muted' }, (u.createdAt ?? '').slice(0, 10) || '—'),
       el('td', {}, rowAction(button('Düzenle', '', () => memberDialog(u)),
         isMe ? '' : button('Sil', 'danger', async () => { if (await askConfirm(`“${u.name}” üyeliği silinsin mi?`, 'sil', { header: 'Üyeyi sil' })) { try { await api(`/api/members/${encodeURIComponent(u.name)}`, { method: 'DELETE' }); } catch (e) { notify(e.message, 'danger'); } reloadMembers(); } }))));
